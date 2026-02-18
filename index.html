@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>SNSデータ管理アプリ 完全統合版</title>
+<link rel="manifest" href="manifest.json">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+/* ---------------- CSS ---------------- */
+body.light{background:#f9f9f9;color:#111;}
+body.dark{background:#1e1e1e;color:#eee;}
+body.dark input,body.dark textarea,body.dark select,body.dark button{background:#333;color:#eee;border:1px solid #555;}
+.container{max-width:1000px;margin:auto;padding:10px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;}
+input,textarea,select{padding:8px;margin:4px 0;border-radius:6px;border:1px solid #ccc;font-size:16px;box-sizing:border-box;}
+button{border:none;border-radius:8px;padding:8px 12px;margin:4px 2px;cursor:pointer;transition:0.2s;font-size:16px;}
+button:hover{opacity:0.85;background:#4caf50;color:white;}
+#itemsContainer{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:10px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding-bottom:10px;}
+.item{flex:0 0 220px;scroll-snap-align:start;border-radius:12px;box-shadow:0 4px 10px rgba(0,0,0,0.15);padding:12px;transition: transform 0.2s, box-shadow 0.2s;background:#fff;}
+.item:hover{transform:scale(1.03);box-shadow:0 6px 15px rgba(0,0,0,0.25);}
+canvas{max-width:100%;height:auto;margin-bottom:20px;}
+.form-section{border:1px solid #ccc;padding:15px;border-radius:12px;margin-bottom:15px;box-shadow:0 4px 10px rgba(0,0,0,0.1);}
+.hidden{display:none;}
+img.thumbnail{width:100%;border-radius:8px;margin-bottom:6px;}
+.free-item{border:1px solid #ddd;border-radius:10px;padding:10px;margin-bottom:8px;background:#f9f9f9;display:flex;flex-direction:column;gap:6px;max-width:240px;}
+.free-item input, .free-item textarea, .free-item select{width:100%; max-width:220px;box-sizing:border-box;}
+.free-item img{width:100%; max-width:200px; height:auto; border-radius:6px;}
+#calendarContainer table{width:100%; border-collapse:collapse; margin-bottom:10px;}
+#calendarContainer th,#calendarContainer td{border:1px solid #ccc; padding:4px; text-align:center;}
+#calendarContainer td{cursor:pointer;}
+#calendarControls{display:flex;justify-content:space-between;margin-bottom:6px;}
+.tabs button{padding:6px 12px;margin:2px;border-radius:8px;border:1px solid #ccc;}
+.tabs button.active{background:#4caf50;color:white;}
+#manualForm label, .free-item label { display:flex; flex-direction:column; margin-bottom:8px; font-weight:500; }
+#manualForm input, #manualForm select, #manualForm textarea, .free-item input, .free-item select, .free-item textarea { width:100%; padding:8px; border-radius:6px; border:1px solid #ccc; font-size:16px; box-sizing: border-box; }
+#manualAddBtn, #addFreeItemBtn { width:100%; padding:10px; margin-top:6px; font-size:16px; }
+@media (max-width:768px){ .free-item {flex:1 1 90%;} .item{flex:0 0 80%;} }
+</style>
+</head>
+<body class="light">
+<div class="container">
+<h1>SNSデータ管理アプリ 完全統合版</h1>
+
+<div style="text-align:center;margin:10px 0;">
+<label>ダークモード <input type="checkbox" id="modeToggle"></label>
+</div>
+
+<!-- 手動登録フォーム -->
+<div class="form-section" id="manualFormSection">
+<h3>手動登録フォーム</h3>
+<div id="manualForm">
+<label>カード種別
+<select id="cardType">
+  <option value="youtube">YouTubeカード</option>
+  <option value="tiktok">TikTokカード</option>
+  <option value="free">自由カード</option>
+</select>
+</label>
+<label>名前<input placeholder="名前" data-field="名前"></label>
+<label>曲名/動画タイトル<input placeholder="曲名/動画タイトル" data-field="曲名/動画タイトル"></label>
+<label>再生数<input placeholder="再生数" data-field="再生数" type="number"></label>
+<label>コメント数<input placeholder="コメント数" data-field="コメント数" type="number"></label>
+<label>高評価数<input placeholder="高評価数" data-field="高評価数" type="number"></label>
+<label>曲使用数<input placeholder="曲使用数" data-field="曲使用数" type="number"></label>
+<label>投稿日<input type="date" data-field="投稿日"></label>
+<label>登録日<input type="date" data-field="登録日"></label>
+<label>サムネイル<input type="file" id="manualThumbnail" accept="image/*"></label>
+</div>
+<button id="manualAddBtn">登録（手動）</button>
+<div style="margin-top:15px;" id="freeItemsContainer"></div>
+<button id="addFreeItemBtn">自由項目追加</button>
+</div>
+
+<hr>
+
+<!-- 登録データ一覧ボタン -->
+<button id="toggleItemsBtn">登録データ一覧を見る</button>
+<div id="itemsContainer" style="display:none;"></div>
+
+<hr>
+
+<!-- データ分析セクション -->
+<div class="form-section" id="analysisSection">
+<h2>データ分析</h2>
+<div class="tabs" style="text-align:center;margin-bottom:10px;">
+  <button class="tabBtn active" data-tab="all">全体</button>
+  <button class="tabBtn" data-tab="youtube">YouTube</button>
+  <button class="tabBtn" data-tab="tiktok">TikTok</button>
+  <button class="tabBtn" data-tab="free">自由</button>
+</div>
+
+<h3>カレンダー集計</h3>
+<div id="calendarControls">
+  <button id="prevMonthBtn">前月</button>
+  <span id="calendarTitle"></span>
+  <button id="nextMonthBtn">翌月</button>
+</div>
+<div id="calendarContainer"></div>
+<div id="calendarDayData"></div>
+<canvas id="dayChart"></canvas>
+<canvas id="totalChart"></canvas>
+<button id="exportCSV">CSVエクスポート</button>
+</div>
+
+<script>
+/* ---------------- JS 完全統合版 ---------------- */
+let dataList=[], editingIdx=null;
+let dayChartInstance=null, totalChartInstance=null;
+let calYear=(new Date()).getFullYear(), calMonth=(new Date()).getMonth();
+let currentTab='all';
+
+// LocalStorageロード
+const stored = localStorage.getItem('snsData');
+if(stored){ dataList = JSON.parse(stored); }
+
+// 保存
+function saveData(){ localStorage.setItem('snsData', JSON.stringify(dataList)); }
+
+// ダークモード
+document.getElementById('modeToggle').addEventListener('change', e=>{document.body.className=e.target.checked?'dark':'light';});
+
+// 分析タブ切替
+document.querySelectorAll('#analysisSection .tabBtn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('#analysisSection .tabBtn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active'); currentTab=btn.dataset.tab;
+    updateDayChart(); updateTotalChart(); renderCalendar(calYear, calMonth);
+  });
+});
+
+// 自由項目追加
+document.getElementById('addFreeItemBtn').addEventListener('click',()=>{
+  const container=document.getElementById('freeItemsContainer');
+  const div=document.createElement('div'); div.className='free-item';
+  div.innerHTML=`<label>項目名<input placeholder="項目名"></label>
+  <label>数値<input type="number" placeholder="数値"></label>
+  <label>サムネイル<input type="file" accept="image/*"></label>
+  <img class="thumbnail hidden">`;
+  const fileInput=div.querySelector('input[type="file"]');
+  const imgPreview=div.querySelector('img');
+  fileInput.addEventListener('change', e=>{
+    const file=e.target.files[0];
+    if(file){ const reader=new FileReader();
+      reader.onload=ev=>{ imgPreview.src=ev.target.result; imgPreview.classList.remove('hidden'); };
+      reader.readAsDataURL(file);
+    } else { imgPreview.src=''; imgPreview.classList.add('hidden'); }
+  });
+  container.appendChild(div);
+});
+
+// 登録
+document.getElementById('manualAddBtn').addEventListener('click',()=>{
+  const type=document.getElementById('cardType').value;
+  const fields=document.querySelectorAll('#manualForm [data-field]');
+  let item={type,自由項目:{}};
+  fields.forEach(f=>item[f.dataset.field]=f.value||0);
+
+  const freeItems=document.querySelectorAll('#freeItemsContainer .free-item');
+  let pendingReads=0;
+  freeItems.forEach(f=>{
+    const inputs=f.querySelectorAll('input');
+    const name=inputs[0].value;
+    const value=Number(inputs[1].value)||0;
+    const file=inputs[2].files[0];
+    if(name){
+      if(file){ pendingReads++;
+        const reader=new FileReader();
+        reader.onload=e=>{ item.自由項目[name]={value, thumbnail:e.target.result}; pendingReads--; if(pendingReads===0) finalizeAdd(item); };
+        reader.readAsDataURL(file);
+      } else { item.自由項目[name]={value, thumbnail:null}; }
+    }
+  });
+  const thumbInput=document.getElementById('manualThumbnail');
+  if(thumbInput.files[0]){ pendingReads++;
+    const reader=new FileReader();
+    reader.onload=e=>{ item.thumbnail=e.target.result; pendingReads--; if(pendingReads===0) finalizeAdd(item); };
+    reader.readAsDataURL(thumbInput.files[0]);
+  }
+  if(pendingReads===0) finalizeAdd(item);
+});
+
+// 登録データ表示/非表示切替
+const toggleBtn=document.getElementById('toggleItemsBtn');
+const itemsContainer=document.getElementById('itemsContainer');
+toggleBtn.addEventListener('click',()=>{
+  if(itemsContainer.style.display==='none'){
+    itemsContainer.style.display='flex';
+    toggleBtn.textContent='登録データ一覧を閉じる';
+  } else {
+    itemsContainer.style.display='none';
+    toggleBtn.textContent='登録データ一覧を見る';
+  }
+});
+
+function finalizeAdd(item){
+  if(editingIdx!==null){ dataList[editingIdx]=item; editingIdx=null; } else { dataList.push(item); }
+  saveData();
+  renderItems(); updateDayChart(); updateTotalChart(); renderCalendar(calYear, calMonth);
+}
+
+function renderItems(){
+  const container=itemsContainer; container.innerHTML='';
+  dataList.forEach((d,idx)=>{
+    const div=document.createElement('div'); div.className='item';
+    let freeHTML=''; if(d.自由項目) Object.keys(d.自由項目).forEach(fn=>{const f=d.自由項目[fn]; freeHTML+=`<p>${fn}: ${f.value} ${f.thumbnail?'<img src="'+f.thumbnail+'" class="thumbnail">':''}</p>`;});
+    div.innerHTML=`<p>${d.type}</p><p>${d.名前||''}</p><p>${d['曲名/動画タイトル']||''}</p>
+    <p>再生:${d.再生数||0} コメント:${d.コメント数||0} 高評価:${d.高評価数||0} 曲使用:${d.曲使用数||0}</p>
+    <p>投稿日:${d.投稿日||''} 登録日:${d.登録日||''}</p>
+    ${d.thumbnail?`<img class="thumbnail" src="${d.thumbnail}">`:''}${freeHTML}
+    <button onclick="editItem(${idx})">編集</button>
+    <button onclick="deleteItem(${idx})">削除</button>`;
+    container.appendChild(div);
+  });
+}
+
+function deleteItem(idx){
+  if(confirm('本当に削除しますか？')){
+    dataList.splice(idx,1);
+    saveData();
+    renderItems(); updateDayChart(); updateTotalChart(); renderCalendar(calYear, calMonth);
+  }
+}
+
+function editItem(idx){
+  const d=dataList[idx]; editingIdx=idx;
+  document.getElementById('cardType').value=d.type;
+  ['名前','曲名/動画タイトル','再生数','コメント数','高評価数','曲使用数','投稿日','登録日'].forEach(f=>{
+    document.querySelector(`#manualForm [data-field="${f}"]`).value=d[f]||'';
+  });
+  document.getElementById('manualThumbnail').value='';
+  const container=document.getElementById('freeItemsContainer'); container.innerHTML='';
+  if(d.自由項目){ Object.keys(d.自由項目).forEach(fn=>{
+    const f=d.自由項目[fn]; const div=document.createElement('div'); div.className='free-item';
+    div.innerHTML=`<label>項目名<input value="${fn}"></label><label>数値<input type="number" value="${f.value}"></label>
+    <label>サムネイル<input type="file" accept="image/*"></label>${f.thumbnail?`<img src="${f.thumbnail}" class="thumbnail">`:''}`;
+    container.appendChild(div);
+  }); }
+}
+
+/* ---------------- カレンダー・Chart.js・CSV ---------------- */
+function renderCalendar(year,month){
+  const container=document.getElementById('calendarContainer'); container.innerHTML='';
+  const title=document.getElementById('calendarTitle'); title.textContent=`${year}年${month+1}月`;
+  const firstDay=new Date(year,month,1).getDay();
+  const lastDate=new Date(year,month+1,0).getDate();
+  let html='<table><tr><th>日</th><th>月</th><th>火</th><th>水</th><th>木</th><th>金</th><th>土</th></tr><tr>';
+  for(let i=0;i<firstDay;i++){ html+='<td></td>'; }
+  for(let d=1;d<=lastDate;d++){
+    const dayData=dataList.filter(it=>it.登録日===`${year}-${String(month+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`);
+    html+=`<td onclick="showDayData(${year},${month},${d})">${d}${dayData.length?'<br>('+dayData.length+')':''}</td>`;
+    if((d+firstDay)%7===0) html+='</tr><tr>';
+  }
+  html+='</tr></table>'; container.innerHTML=html;
+}
+function showDayData(y,m,d){
+  const dayStr=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+  const items=dataList.filter(it=>it.登録日===dayStr);
+  const div=document.getElementById('calendarDayData'); div.innerHTML=`<h4>${dayStr} 登録件数:${items.length}</h4>`;
+  items.forEach(it=>{ div.innerHTML+=`<p>${it.名前} / ${it['曲名/動画タイトル']}</p>`; });
+}
+
+document.getElementById('prevMonthBtn').addEventListener('click',()=>{ calMonth--; if(calMonth<0){ calMonth=11; calYear--; } renderCalendar(calYear,calMonth); });
+document.getElementById('nextMonthBtn').addEventListener('click',()=>{ calMonth++; if(calMonth>11){ calMonth=0; calYear++; } renderCalendar(calYear,calMonth); });
+
+function updateDayChart(){
+  const filtered=dataList.filter(d=>currentTab==='all'||d.type===currentTab);
+  const labels=filtered.map((d,i)=>d.登録日||`Item${i+1}`);
+  const datasets=[{label:'再生',data:filtered.map(d=>Number(d.再生数||0)),backgroundColor:'rgba(75,192,192,0.6)'}];
+  if(dayChartInstance) dayChartInstance.destroy();
+  const ctx=document.getElementById('dayChart').getContext('2d');
+  dayChartInstance=new Chart(ctx,{type:'bar',data:{labels,datasets},options:{responsive:true,plugins:{legend:{position:'top'}}}});
+}
+
+function updateTotalChart(){
+  const filtered=dataList.filter(d=>currentTab==='all'||d.type===currentTab);
+  const labels=['再生','コメント','高評価','曲使用'];
+  const totals=[0,0,0,0]; filtered.forEach(d=>{ totals[0]+=Number(d.再生数||0); totals[1]+=Number(d.コメント数||0); totals[2]+=Number(d.高評価数||0); totals[3]+=Number(d.曲使用数||0); });
+  if(totalChartInstance) totalChartInstance.destroy();
+  const ctx=document.getElementById('totalChart').getContext('2d');
+  totalChartInstance=new Chart(ctx,{type:'bar',data:{labels,datasets:[{label:'累計',data:totals,backgroundColor:['rgba(75,192,192,0.6)','rgba(192,75,192,0.6)','rgba(192,192,75,0.6)','rgba(75,75,192,0.6)']}]}});
+}
+
+// CSV
+document.getElementById('exportCSV').addEventListener('click',()=>{
+  let csv='カード種別,名前,曲名/動画タイトル,再生数,コメント数,高評価数,曲使用数,投稿日,登録日\n';
+  dataList.forEach(d=>{
+    csv+=`${d.type},${d.名前},${d['曲名/動画タイトル']},${d.再生数},${d.コメント数},${d.高評価数},${d.曲使用数},${d.投稿日},${d.登録日}\n`;
+  });
+  const blob=new Blob([csv],{type:'text/csv'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a'); a.href=url; a.download='sns_data.csv'; a.click(); URL.revokeObjectURL(url);
+});
+
+// 初期レンダリング
+renderItems(); updateDayChart(); updateTotalChart(); renderCalendar(calYear, calMonth);
+
+// PWAサービスワーカー
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('service-worker.js')
+  .then(()=>console.log('Service Worker registered'))
+  .catch(err=>console.log('SW registration failed', err));
+}
+</script>
+</div>
+</body>
+</html>
